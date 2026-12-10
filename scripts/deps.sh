@@ -41,7 +41,8 @@ fill() {
       nested="$(request deps "$url" "$sha" | jq -r '.submodules[] | [.path, .url, .sha] | @tsv')"
     else
       git -C "$dir/$path" init -q
-      git -C "$dir/$path" fetch -q --depth 1 -- "$url" "$sha"
+      git -C "$dir/$path" remote add origin -- "$url"
+      git -C "$dir/$path" fetch -q --depth 1 origin "$sha"
       git -C "$dir/$path" checkout -q FETCH_HEAD
       nested="$(pins_git "$dir/$path")"
     fi
