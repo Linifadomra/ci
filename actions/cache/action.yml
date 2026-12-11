@@ -14,4 +14,4 @@ runs:
         if grep -q sprint.state_verified=1 /proc/cmdline; then
           sprint-state attach || echo "no repo cache for this job, building cold"
         fi
-        sprint-state select "$TARGET"
+        sprint-state select "$TARGET" --dir git=/var/cache/ci-git

@@ -6,10 +6,14 @@ runs:
     - name: Reclaim workspace ownership
       shell: bash
       run: if [ "$(id -u)" != 0 ]; then docker run --rm -v "$GITHUB_WORKSPACE":/ws alpine chown -R "$(id -u):$(id -g)" /ws; fi
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 1
-        persist-credentials: false
+    - name: Checkout
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+      run: |
+        cache=""
+        if [ -d /var/cache/ci-git ]; then cache=/var/cache/ci-git; fi
+        bash "$GITHUB_ACTION_PATH/../../scripts/checkout.sh" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_WORKSPACE" "$cache"
     - name: Submodules
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../scripts/deps.sh"
