@@ -1,5 +1,9 @@
 name: checkout
 description: Check out the caller and fill its submodules without a token
+inputs:
+  tree:
+    description: Name of the build tree this checkout feeds. When set, files unchanged since that tree's last job keep their timestamps.
+    default: ""
 runs:
   using: composite
   steps:
@@ -17,3 +21,16 @@ runs:
     - name: Submodules
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../scripts/deps.sh"
+    - name: File times
+      if: inputs.tree != ''
+      shell: bash
+      env:
+        TREE: ${{ inputs.tree }}
+      run: |
+        command -v docker >/dev/null || exit 0
+        name="${GITHUB_REPOSITORY//\//_}-$TREE.json"
+        manifest="$RUNNER_TEMP/$name"
+        docker volume create ci-mtimes >/dev/null
+        docker run --rm -v ci-mtimes:/m alpine sh -c 'cat "/m/$0" 2>/dev/null || true' "$name" >"$manifest"
+        python3 "$GITHUB_ACTION_PATH/../../scripts/mtimes.py" "$GITHUB_WORKSPACE" "$manifest"
+        docker run --rm -i -v ci-mtimes:/m alpine sh -c 'cat >"/m/$0.tmp" && mv "/m/$0.tmp" "/m/$0"' "$name" <"$manifest"
