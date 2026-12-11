@@ -1,10 +1,10 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { jwtVerify, type JWTVerifyGetKey } from "jose";
 import { HttpError } from "./http";
+import { storedJwks } from "./jwks";
 import type { Env } from "./types";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const FORK_TRUSTING_EVENTS = new Set(["pull_request_target", "workflow_run"]);
-const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
 
 export interface CiClaims {
   repository: string;
@@ -19,7 +19,7 @@ export interface CiClaims {
 export async function verifyCi(
   token: string,
   env: Env,
-  getKey: JWTVerifyGetKey = jwks,
+  getKey: JWTVerifyGetKey = storedJwks(env),
 ): Promise<CiClaims> {
   let claims: CiClaims;
   try {
