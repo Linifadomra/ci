@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 cc_cmdline="${SPRINT_CMDLINE:-/proc/cmdline}"
-cc_port=8411
+cc_port="${SPRINT_CACHE_PORT:-8411}"
 cc_max_files=2000
 
 cc_log() {
@@ -184,10 +184,11 @@ cc_restore_dir() {
 }
 
 cc_save_dir() {
-  local name=$1 dir=$2 t0=$SECONDS tmp
+  local name=$1 dir=$2 t0=$SECONDS tmp paths=("${@:3}")
   [ -n "$(ls -A "$dir" 2>/dev/null)" ] || return 0
+  [ ${#paths[@]} -gt 0 ] || paths=(.)
   tmp="$(mktemp)"
-  if tar -C "$dir" -c . | zstd -q -T0 -o "$tmp" -f && cc_put "$name" "$tmp"; then
+  if tar -C "$dir" -c "${paths[@]}" | zstd -q -T0 -o "$tmp" -f && cc_put "$name" "$tmp"; then
     cc_log "$name saved $((SECONDS - t0))s"
   fi
   rm -f "$tmp"

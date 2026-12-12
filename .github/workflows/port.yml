@@ -40,6 +40,8 @@ jobs:
         with:
           target: ${{ matrix.target }}
       - uses: Linifadomra/ci/actions/checkout@main
+        with:
+          tree: ${{ matrix.target }}
       - name: Build ${{ matrix.target }}
         uses: Linifadomra/ci/actions/run@main
         with:
