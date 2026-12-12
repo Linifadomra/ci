@@ -55,7 +55,13 @@ while IFS= read -r f; do files+=(-f "$f"); done < <(cc_compose_files)
 files+=(-f "$override")
 
 DOCKER_BUILDKIT=1 docker compose "${files[@]}" build "$SERVICE"
-docker compose "${files[@]}" run --rm "$SERVICE"
+ccache=""
+[ "$(jq --arg s "$SERVICE" '.services[$s].environment // {} | has("CCACHE_DIR")' "$cfg")" = true ] && ccache=1
+[ -z "$ccache" ] || docker compose "${files[@]}" run --rm -T --no-deps "$SERVICE" ccache -z >/dev/null || true
+status=0
+docker compose "${files[@]}" run --rm "$SERVICE" || status=$?
+[ -z "$ccache" ] || docker compose "${files[@]}" run --rm -T --no-deps "$SERVICE" ccache -sv || true
+[ "$status" = 0 ] || exit "$status"
 
 if [ "$image_saved" = 0 ]; then cc_save_image "$image_name" "$image" || true; fi
 if [ "$cpm_saved" = 0 ] && [ -n "$cpm_name" ]; then cc_save_dir "$cpm_name" "$cpm_dir" || true; fi
