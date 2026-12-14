@@ -11,15 +11,32 @@ if [ -n "${COMMAND:-}" ]; then
 fi
 
 . "$(dirname "${BASH_SOURCE[0]}")/content_cache.sh"
+
+started="$(mktemp)"
+trap 'rm -f "$started"' EXIT
+show_failed_builds() {
+  local root f
+  root="$(git rev-parse --show-toplevel)"
+  find "$root" -path '*/buildtrees/*' -name '*-out.log' -newer "$started" -print0 2>/dev/null |
+    xargs -0r grep -lE '^FAILED: |ninja: build stopped|make(\[[0-9]+\])?: \*\*\*' 2>/dev/null |
+    while IFS= read -r f; do
+      echo "::group::${f#"$root"/}"
+      tail -n 80 "$f"
+      echo "::endgroup::"
+    done
+}
+
 cd docker
 
 if ! cc_enabled; then
-  docker compose build "$SERVICE" && docker compose run --rm "$SERVICE"
-  exit
+  status=0
+  { docker compose build "$SERVICE" && docker compose run --rm "$SERVICE"; } || status=$?
+  [ "$status" = 0 ] || show_failed_builds
+  exit "$status"
 fi
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$started"' EXIT
 cfg="$work/config.json"
 override="$work/override.json"
 docker compose config --format json >"$cfg"
@@ -61,7 +78,7 @@ ccache=""
 status=0
 docker compose "${files[@]}" run --rm "$SERVICE" || status=$?
 [ -z "$ccache" ] || docker compose "${files[@]}" run --rm -T --no-deps "$SERVICE" ccache -sv || true
-[ "$status" = 0 ] || exit "$status"
+[ "$status" = 0 ] || { show_failed_builds; exit "$status"; }
 
 if [ "$image_saved" = 0 ]; then cc_save_image "$image_name" "$image" || true; fi
 if [ "$cpm_saved" = 0 ] && [ -n "$cpm_name" ]; then cc_save_dir "$cpm_name" "$cpm_dir" || true; fi
