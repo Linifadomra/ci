@@ -138,7 +138,7 @@ cc_override() {
       (if $net == "none" then {} else {
         environment: {
           CCACHE_SECONDARY_STORAGE: "http://\($gw):\($port)/cc|layout=subdirs",
-          CCACHE_SLOPPINESS: "pch_defines,include_file_mtime,include_file_ctime"
+          CCACHE_SLOPPINESS: "include_file_mtime,include_file_ctime"
         }
       } end)
       + (if $build then {build: {cache_from: [$image], args: {BUILDKIT_INLINE_CACHE: "1"}}} else {} end)
