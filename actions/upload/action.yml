@@ -1,5 +1,5 @@
 name: upload
-description: Zip a target's output and upload it to linif-builds
+description: Upload a target's AppImage, apk or ipa to linif-builds, or a zip of its output when it has none
 inputs:
   dir:
     required: true
