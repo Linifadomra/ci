@@ -1,34 +1,18 @@
 import { listAll, removeKeys, type Obj } from "./bucket";
-import { pullRequest } from "./github";
 import { projects } from "./projects";
-import type { Env, Fetch } from "./types";
+import type { Env } from "./types";
 
-const KEEP = 15;
-const CLOSED_KEEP_MS = 90 * 86400_000;
+const BRANCH_KEEP = 15;
+const PR_KEEP = 5;
+const PR_KEEP_MS = 14 * 86400_000;
 
 interface Manifest {
   apps: { versions: { downloadURL: string }[] }[];
 }
 
-export function prNumbers(objs: Obj[]): number[] {
-  const numbers = new Set<number>();
-  for (const o of objs) {
-    const n = prNumber(o.key.split("/")[2] ?? "");
-    if (n !== null) numbers.add(n);
-  }
-  return [...numbers];
-}
+const isPr = (scope: string): boolean => /^pr-\d+$/.test(scope);
 
-function prNumber(scope: string): number | null {
-  const m = /^pr-(\d+)$/.exec(scope);
-  return m ? Number(m[1]) : null;
-}
-
-export function pruneDirs(
-  objs: Obj[],
-  now: number,
-  closedAt: Map<number, number | null>,
-): string[] {
+export function pruneDirs(objs: Obj[], now: number): string[] {
   const newest = new Map<string, { scope: string; time: number }>();
   for (const o of objs) {
     const parts = o.key.split("/");
@@ -46,16 +30,11 @@ export function pruneDirs(
   }
   const doomed: string[] = [];
   for (const [scope, dirs] of byScope) {
-    const pr = prNumber(scope);
-    if (pr === null) {
-      const newest = dirs.sort((a, b) => b[1] - a[1]);
-      doomed.push(...newest.slice(KEEP).map(([d]) => d));
-      continue;
-    }
-    const closed = closedAt.get(pr);
-    if (closed != null && closed < now - CLOSED_KEEP_MS) {
-      doomed.push(...dirs.map(([d]) => d));
-    }
+    const newest = dirs.sort((a, b) => b[1] - a[1]);
+    const extra = isPr(scope)
+      ? newest.slice(PR_KEEP).filter(([, time]) => time < now - PR_KEEP_MS)
+      : newest.slice(BRANCH_KEEP);
+    doomed.push(...extra.map(([d]) => d));
   }
   return doomed;
 }
@@ -79,34 +58,11 @@ export function orphanIpas(
     .map((o) => o.key);
 }
 
-async function closedTimes(
-  env: Env,
-  repo: string,
-  objs: Obj[],
-  f: Fetch,
-): Promise<Map<number, number | null>> {
-  const times = new Map<number, number | null>();
-  for (const n of prNumbers(objs)) {
-    try {
-      const pr = await pullRequest(env, repo, n, f);
-      if (pr === null) continue;
-      times.set(n, pr.closed_at === null ? null : Date.parse(pr.closed_at));
-    } catch (e) {
-      console.log(`prune: kept pr-${n} of ${repo}: ${String(e)}`);
-    }
-  }
-  return times;
-}
-
-export async function runPrune(
-  env: Env,
-  now: number,
-  f: Fetch = fetch,
-): Promise<number> {
+export async function runPrune(env: Env, now: number): Promise<number> {
   let removed = 0;
   for (const p of projects(env)) {
     const objs = await listAll(env, `builds/${p.slug}/`);
-    const dirs = pruneDirs(objs, now, await closedTimes(env, p.repo, objs, f));
+    const dirs = pruneDirs(objs, now);
     const stale = objs
       .filter((o) => dirs.some((d) => o.key.startsWith(d)))
       .map((o) => o.key);
